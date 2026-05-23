@@ -26,6 +26,24 @@ Next.js 16 (App Router) · TypeScript strict · Supabase (Postgres + Auth + Stor
 
 -----
 
+## Commands
+
+|Task            |Command                                                |
+|----------------|-------------------------------------------------------|
+|Dev server      |`npm run dev`                                          |
+|Production build|`npm run build`                                        |
+|Lint            |`npm run lint`                                         |
+|Typecheck       |`npx tsc --noEmit`                                     |
+|Run tests       |`npx vitest run` (watch mode: `npx vitest`)            |
+|Single test     |`npx vitest run src/__tests__/<name>.test.ts`          |
+|Eval suite      |`npm run eval` — **not wired up yet** (see Evals below)|
+|DB reset (local)|`npx supabase db reset`                                |
+|DB push (remote)|`npx supabase db push`                                 |
+
+There is no `npm test` script today. Vitest is configured (`vitest.config.ts`) and tests live in `src/__tests__/`. If you add a `test` script, propose it in the PR before merging — don't sneak it in alongside an unrelated change. The path alias `@/*` is wired in `tsconfig.json`; vitest has a known alias bug (D22 in the issue ledger), so existing tests use relative imports until PR6.
+
+-----
+
 ## The agent boundary
 
 The product is split into two execution contexts. They have different rules.
@@ -59,17 +77,17 @@ MCP is fine and encouraged in `.claude/` for the dev loop (Supabase migrations, 
 
 **Environment variables.** Validated with Zod at boot via `lib/env.ts`. Server fails to start on misconfiguration. Never read `process.env.X` directly — import from `lib/env.ts`. Secrets never appear in `NEXT_PUBLIC_*`.
 
-**Git.** `main` deploys to production; direct pushes blocked. Feature branches → PR → Cameron reviews → squash merge. Conventional Commits (`feat:`, `fix:`, `chore:`, `refactor:`, `docs:`, `eval:`). PRs touching `/lib/agent/**` or `/lib/scraping/**` must include eval results.
+**Git.** `main` deploys to production; direct pushes blocked. Feature branches → PR → Cameron reviews → squash merge. Branch names: `<owner>/<short-slug>` (e.g., `cam/parcel-cache`, `claude/agent-retry`); keep slugs kebab-case and under ~40 chars. Conventional Commits (`feat:`, `fix:`, `chore:`, `refactor:`, `docs:`, `eval:`). PRs touching `/lib/agent/**` or `/lib/accela/**` must include eval evidence (see the Evals section for what "evidence" means today).
 
 -----
 
 ## Evals are the merge gate
 
 ```bash
-npm run eval
+npm run eval   # planned harness — see "Status today" below
 ```
 
-Runs the golden set in `/evals/golden-set/`. Thresholds:
+Will run the golden set in `/evals/golden-set/`. Thresholds:
 
 - Critical red flag recall: ≥90%
 - Hallucinations (uncited claims): 0
@@ -82,11 +100,13 @@ The Greenwich St SW quadruplex is golden set #1. Cameron has ground-truth knowle
 
 Hallucination detection is structural, not semantic: red flags are emitted with a required `evidence_refs: string[]` field; every entry must resolve to an ID present in the gathered data. Set membership, not NLP.
 
+**Status today:** the eval harness, `/evals/` directory, and `npm run eval` script are not yet checked in. PRs touching `/lib/agent/**` or `/lib/accela/**` still owe evidence — for now that means a manual run on the Greenwich St SW fixture (or whichever canonical address is being used) pasted into the PR description with timings, the full report output, and any tool-call traces. The harness lands in a dedicated PR; do not bolt it onto an unrelated change.
+
 -----
 
 ## Autonomy
 
-**Do without asking:** refactor inside a single file in `/components`, `/lib/scraping`, or `/lib/pdf`. Add tools to `/lib/agent/tools/` following the existing pattern. Add jurisdictions following the Atlanta pattern. Update tests, fix typos, bump non-major deps. Add Sentry/Axiom instrumentation. Improve error messages.
+**Do without asking:** refactor inside a single file in `/components`, `/lib/accela`, or `/lib/pdf-generator.ts`. Add tools to `/lib/agent/tools/` following the existing pattern. Add jurisdictions following the Atlanta/Gwinnett pattern in `lib/accela/jurisdictions.ts`. Update tests, fix typos, bump non-major deps. Add Sentry/Axiom instrumentation. Improve error messages.
 
 **Ask Cameron first:** schema changes (new tables, columns, RLS policies). Changes to `/lib/agent/orchestrator.ts` or any prompt file. New external dependencies. Anything touching Stripe, Resend webhooks, or auth. Pricing logic. Anything that raises LLM cost per report. Removing or weakening an eval threshold.
 
@@ -110,46 +130,54 @@ The remainder of this document is the engineering reference shelf. Pull in the r
 
 ## Repository layout
 
+Reality today (exists on disk). Items marked **[planned]** are referenced by spec/CLAUDE.md but not yet checked in — don't `cd` into them expecting code.
+
 ```
 /src
-  /app                    # Next.js App Router
-    /(marketing)          # Public pages (landing, pricing, FAQ)
-    /(app)                # Authenticated app (dashboard, reports)
-    /api                  # Webhook handlers (Stripe, Inngest, Resend bounce)
-  /components
-    /ui                   # shadcn primitives — do not edit directly
-    /report               # Report display components
-    /forms                # Form components
+  /app                          # Next.js App Router
+    /api                        # Webhook + lookup endpoints (Stripe, Inngest, lookup/*)
+    /dashboard, /results, /searching, page.tsx, layout.tsx
+  /components                   # Flat directory today; UI primitives not yet split into /ui
   /lib
-    /agent
-      /prompts            # System prompts as exported strings
-      /tools              # Tool function implementations (one file per tool)
-      /steps              # One file per agent step (normalize, parcel, plan, ...)
-      /orchestrator.ts    # Main agent loop
-      /schemas.ts         # Zod schemas for tool inputs/outputs
-    /supabase             # createServerClient / createBrowserClient
-    /stripe               # Stripe client + webhook handlers
-    /scraping
-      /atlanta            # Existing Accela scraper (Playwright)
-      /gwinnett           # Already implemented; supported jurisdiction
-      /dekalb
-      /fulton-county
-      /cobb
-    /pdf                  # PDF generation (Playwright + @sparticuz/chromium-min)
-    /email                # Email templates and send helpers
-    /env.ts               # Zod-validated env, single source of truth
-  /inngest                # Inngest job definitions
+    /agent                      # LLM hot path
+      /prompts                  # System prompts as exported strings
+      /tools                    # One file per tool
+      /steps                    # One file per agent step
+      orchestrator.ts           # Main agent loop
+      schemas.ts                # Zod schemas for tool I/O
+    /accela                     # Accela scraper + per-jurisdiction config (Atlanta, Gwinnett)
+      index.ts, jurisdictions.ts, normalize.ts, scraper.ts
+    /supabase                   # createServerClient / createBrowserClient
+    address.ts, config.ts, constants.ts, csrf.ts, env.ts, logger.ts,
+    pdf.ts, pdf-generator.ts, property-data.ts, ratelimit.ts, redact.ts,
+    schemas.ts, stripe.ts, summary.ts, email.ts, *-email.ts, listing-parser.ts
+  /inngest                      # Inngest client + job definitions (client.ts today; jobs land in PR3)
+  /__tests__                    # Vitest tests
+  middleware.ts                 # CSRF + auth middleware
+  /types
 /supabase
-  /migrations             # SQL migrations — sequential, never edited after merge
-/evals
-  /golden-set             # JSON fixtures with ground-truth reports
-  /run-golden-set.ts
-  /evaluator.ts
-/scripts                  # One-off scripts (data backfill, etc.)
+  /migrations                   # 001_*.sql … 020_*.sql — 3-digit zero-padded, immutable after merge
+/scripts                        # discover-jurisdictions.ts, verify-selectors.ts (excluded from tsconfig)
 /docs
-  /SPEC.md                # Product specification + implementation reference
-  /DECISIONS.md           # Resolutions to audit contradictions
+  SPEC.md                       # Product specification + implementation reference
+  DECISIONS.md                  # Resolutions to audit contradictions
+  INTEGRATIONS/                 # Per-vendor integration notes (Stripe, Accela, Resend, …)
+  KNOWN_ISSUES.md               # Open defects with stable IDs (D22 etc.)
+  MIGRATION_GUARDRAIL.md        # Migration policy enforced by CI
+  MIGRATION_LEDGER_AUDIT.md
+  PR_ROADMAP.md                 # Sequenced PRs (PR1…PR9) and what each ships
+  PR9_SCOPE.md
+  RLS_AUDIT.md                  # Current RLS posture per table
+/.github/workflows
+  migration-guard.yml           # Blocks PRs that mutate-in-place or skip migration numbers
+/evals                          # [planned] Golden set + harness — not yet checked in
 ```
+
+Notes on the gap between current layout and the target the spec describes:
+
+- `lib/scraping/<jurisdiction>/` is **not** the structure — jurisdictions are config rows in `lib/accela/jurisdictions.ts`, not separate directories. When adding DeKalb/Fulton/Cobb, follow that pattern unless the spec says otherwise.
+- `lib/pdf/` and `lib/email/` as directories are aspirational. PDF lives in `lib/pdf.ts` + `lib/pdf-generator.ts`; email lives in `lib/email.ts`, `lib/health-check-email.ts`, `lib/watchlist-email.ts`. Roll up into subdirs only when the file count justifies it and a PR is dedicated to the move.
+- The `(marketing)` and `(app)` route groups, `/components/ui`, `/components/report`, `/components/forms` subdirs are not yet split. Leave that to a dedicated refactor.
 
 When adding a file, place it where similar files live. If no precedent exists, propose a location in the PR description before creating it.
 
@@ -189,6 +217,8 @@ Two non-obvious rules.
 **Only the service role writes to `properties`, `permits`, `reports`, and `report_events`.** Clients read their own `reports` rows via RLS. Everything else goes through Server Actions or Inngest jobs.
 
 Migration discipline: every migration runs on a fresh Postgres in CI before merge. If `supabase db reset` fails locally, the migration is broken — fix it before opening the PR. Never edit a migration that has already run — drop columns and tables in new sequentially-numbered migrations.
+
+Migration filenames use a three-digit zero-padded prefix (`001_initial_schema.sql` … `020_fix_reports_v2_property_fk.sql`). New migrations pick the next number; collisions, in-place edits, and out-of-order numbering are blocked by `.github/workflows/migration-guard.yml`. See `docs/MIGRATION_GUARDRAIL.md` for the full policy and `docs/RLS_AUDIT.md` for the current RLS posture per table.
 
 **Migration strategy for the existing repo:** parallel tables. Legacy `lookups` / `permits` (with `lookup_id`) stay alive behind `USE_INNGEST_REPORTS=false`. New code writes to `properties` / `permits_v2` (with `property_id`) / `reports_v2` / `report_events`. Once the new path runs cleanly in production for 30 days, deprecate legacy tables in a separate PR.
 
@@ -234,4 +264,4 @@ Speed, accuracy, citation, and cost discipline are the four things that make Ala
 
 -----
 
-*Last updated: April 2026. Owner: Cameron Wiley. If this file is more than 90 days out of date or contradicts current behavior, that’s a bug — fix it in a `docs:` PR.*
+*Last updated: May 2026. Owner: Cameron Wiley. If this file is more than 90 days out of date or contradicts current behavior, that’s a bug — fix it in a `docs:` PR.*
