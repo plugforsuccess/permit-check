@@ -1,6 +1,6 @@
 # SPEC.md — PermitCheck Diligence Agent MVP
 
-> Stack: Next.js 16 (App Router) · Supabase (Postgres + Auth + Storage) · Claude Sonnet 4.5 (orchestration) · Claude Opus 4.7 (report generation) · Vercel Pro · Inngest · Playwright · Stripe · Resend · npm. Target: 90-second end-to-end report generation for any Atlanta-metro residential property.
+> Stack: Next.js 16 (App Router) · Supabase (Postgres + Auth + Storage) · Claude Sonnet 4.5 (orchestration) · Claude Opus 4.7 (report generation) · Vercel Pro · Inngest · Playwright · Stripe · Resend · npm. Target: 90-second end-to-end report generation for any Georgia residential property in an Accela-served county. Per D34 (2026-05-26), scope expanded from Atlanta-metro to statewide Georgia, Accela-only; non-Accela counties are rejected pre-payment with waitlist signup.
 
 Prepared by Cameron Wiley, Founder & CEO. This document is the source of truth for *what* the MVP does. `/CLAUDE.md` is the source of truth for *how* the code is written. `/docs/DECISIONS.md` records resolutions to design contradictions surfaced during the build.
 
@@ -22,7 +22,7 @@ This is PermitCheck’s first revenue product. The thesis: AI agents layered ove
 
 ## 2. Constraints
 
-- **Jurisdictions:** Atlanta + Gwinnett (already implemented). Extend to DeKalb, Fulton (unincorporated), and Cobb if time allows.
+- **Jurisdictions:** Atlanta + Gwinnett (already implemented). Per D34, scope expands to **all 159 Georgia counties that run on Accela**, rolled out in selector-verified batches per D34's sequencing. DeKalb, Fulton (unincorporated), and Cobb are the first batch.
 - **Latency:** 90-second target. Longer than 2 minutes is unacceptable.
 - **Cost:** LLM variable cost <$2 per report. $29 unit price requires 85%+ gross margin.
 - **Team:** Single-developer build. No infrastructure we can’t debug alone.
@@ -30,7 +30,7 @@ This is PermitCheck’s first revenue product. The thesis: AI agents layered ove
 
 ### Out of scope for MVP
 
-- Multi-state coverage (Atlanta-metro only)
+- Multi-state coverage (Georgia only; statewide within GA per D34, Accela-served counties only)
 - Mobile app (web-responsive only)
 - Agency/B2B dashboard (consumer flow first)
 - AMS integrations (post-MVP)
@@ -98,7 +98,7 @@ RLS is on for every table holding user data, default deny, policies in the same 
 ### Happy path
 
 1. Land on permitcheck.org. Hero: “Know what you’re buying. AI-powered permit due diligence in 90 seconds.”
-1. Type address. Google Places autocomplete limits to Atlanta metro.
+1. Type address. Google Places autocomplete limits to the state of Georgia (per D34; was Atlanta metro pre-2026-05-26).
 1. Click “Get Report — $29.”
 1. Magic-link auth if not signed in.
 1. Stripe Checkout. Pay $29.
@@ -114,7 +114,7 @@ RLS is on for every table holding user data, default deny, policies in the same 
 - **Payment fails:** standard Stripe retry flow.
 - **Agent fails mid-run:** auto-refund (programmatic Stripe API call from the Inngest failure handler), Slack/email alert to Cameron, error stored in `reports.error_message`.
 - **Data insufficient:** report delivers with a “limited data” caveat; user offered 50% refund.
-- **Property outside Atlanta metro:** rejected before payment, waitlist signup offered.
+- **Property outside Georgia, or in a Georgia county not served by Accela:** rejected before payment, waitlist signup offered. (Per D34, the gate is "Accela-served GA county," not "Atlanta metro.")
 
 Status page copy with timing breakdown: §10 Step 8.
 
@@ -146,7 +146,7 @@ The MVP is shipped when ALL of the following are true.
 
 ### Functional
 
-- User can submit any Atlanta-metro residential address and receive a report in <120s p95
+- User can submit any Georgia residential address in an Accela-served county and receive a report in <120s p95 (per D34; previously Atlanta-metro only)
 - Stripe $29 one-time flow works end-to-end
 - PDF report delivers via email within 2 minutes of completion
 - Status page updates in real-time via Supabase Realtime
@@ -239,7 +239,7 @@ Input: raw address string. Output: normalized address, lat/long, Google Place ID
 Failure modes:
 
 - Ambiguous address → return top 3 candidates, ask user to confirm
-- Outside Atlanta metro → reject with waitlist signup
+- Outside Georgia, or inside a GA county not on Accela → reject with waitlist signup (per D34)
 - Commercial property → flag as out-of-scope (residential only)
 
 ### Step 2 — Parcel resolution (deterministic)
@@ -305,6 +305,11 @@ Tools are TypeScript async functions exposed via Anthropic SDK’s `tools` param
       address: { type: "string" },
       jurisdiction: {
         type: "string",
+        // Per D34 (2026-05-26), the closed enum is being retired in
+        // favor of runtime validation against the keys of
+        // `JURISDICTIONS` in `lib/accela/jurisdictions.ts`. Until the
+        // statewide rollout completes, this enum stays as the
+        // backwards-compatible set; new jurisdiction batches widen it.
         enum: ["atlanta", "gwinnett", "dekalb", "fulton", "cobb"]
       },
       lookback_years: { type: "integer", default: 25 }

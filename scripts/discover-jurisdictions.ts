@@ -8,27 +8,65 @@
 
 import * as fs from "fs";
 
+// Per D34 (2026-05-26), the discovery target set is the full list of
+// 159 Georgia counties. The script's output
+// (`scripts/discovered-jurisdictions.json`) is the source of truth for
+// which counties are Accela-served; the rest are gated at the address
+// gate per D34. Atlanta and Gwinnett are already implemented in
+// `lib/accela/jurisdictions.ts` but stay in the query set so the
+// discovery output is self-contained and can re-confirm them.
+//
+// Metro-city portals (Sandy Springs, Brookhaven, Decatur, Marietta,
+// Alpharetta, Roswell, Johns Creek, Dunwoody, Smyrna, Kennesaw,
+// Peachtree City) are appended after the county list because Accela
+// agencies are sometimes city-level rather than county-level; the
+// selector-verification pass de-dupes if a city and its county share a
+// portal.
+const GEORGIA_COUNTIES = [
+  "Appling", "Atkinson", "Bacon", "Baker", "Baldwin", "Banks", "Barrow",
+  "Bartow", "Ben Hill", "Berrien", "Bibb", "Bleckley", "Brantley",
+  "Brooks", "Bryan", "Bulloch", "Burke", "Butts", "Calhoun", "Camden",
+  "Candler", "Carroll", "Catoosa", "Charlton", "Chatham", "Chattahoochee",
+  "Chattooga", "Cherokee", "Clarke", "Clay", "Clayton", "Clinch", "Cobb",
+  "Coffee", "Colquitt", "Columbia", "Cook", "Coweta", "Crawford", "Crisp",
+  "Dade", "Dawson", "Decatur", "DeKalb", "Dodge", "Dooly", "Dougherty",
+  "Douglas", "Early", "Echols", "Effingham", "Elbert", "Emanuel", "Evans",
+  "Fannin", "Fayette", "Floyd", "Forsyth", "Franklin", "Fulton", "Gilmer",
+  "Glascock", "Glynn", "Gordon", "Grady", "Greene", "Gwinnett", "Habersham",
+  "Hall", "Hancock", "Haralson", "Harris", "Hart", "Heard", "Henry",
+  "Houston", "Irwin", "Jackson", "Jasper", "Jeff Davis", "Jefferson",
+  "Jenkins", "Johnson", "Jones", "Lamar", "Lanier", "Laurens", "Lee",
+  "Liberty", "Lincoln", "Long", "Lowndes", "Lumpkin", "Macon", "Madison",
+  "Marion", "McDuffie", "McIntosh", "Meriwether", "Miller", "Mitchell",
+  "Monroe", "Montgomery", "Morgan", "Murray", "Muscogee", "Newton",
+  "Oconee", "Oglethorpe", "Paulding", "Peach", "Pickens", "Pierce", "Pike",
+  "Polk", "Pulaski", "Putnam", "Quitman", "Rabun", "Randolph", "Richmond",
+  "Rockdale", "Schley", "Screven", "Seminole", "Spalding", "Stephens",
+  "Stewart", "Sumter", "Talbot", "Taliaferro", "Tattnall", "Taylor",
+  "Telfair", "Terrell", "Thomas", "Tift", "Toombs", "Towns", "Treutlen",
+  "Troup", "Turner", "Twiggs", "Union", "Upson", "Walker", "Walton", "Ware",
+  "Warren", "Washington", "Wayne", "Webster", "Wheeler", "White",
+  "Whitfield", "Wilcox", "Wilkes", "Wilkinson", "Worth",
+];
+
+const GEORGIA_METRO_CITIES = [
+  "City of Atlanta",
+  "Sandy Springs",
+  "Brookhaven",
+  "Decatur",
+  "Marietta",
+  "Alpharetta",
+  "Roswell",
+  "Johns Creek",
+  "Dunwoody",
+  "Smyrna",
+  "Kennesaw",
+  "Peachtree City",
+];
+
 const TARGETS = [
-  // Georgia metro
-  "Cobb County Georgia building permits",
-  "DeKalb County Georgia building permits",
-  "Sandy Springs Georgia building permits",
-  "Brookhaven Georgia building permits",
-  "Decatur Georgia building permits",
-  "Marietta Georgia building permits",
-  "Alpharetta Georgia building permits",
-  "Roswell Georgia building permits",
-  "Johns Creek Georgia building permits",
-  "Dunwoody Georgia building permits",
-  "Smyrna Georgia building permits",
-  "Kennesaw Georgia building permits",
-  "Peachtree City Georgia building permits",
-  "Rockdale County Georgia building permits",
-  "Henry County Georgia building permits",
-  "Clayton County Georgia building permits",
-  "Douglas County Georgia building permits",
-  "Newton County Georgia building permits",
-  // Add more cities here as you expand nationally
+  ...GEORGIA_COUNTIES.map((c) => `${c} County Georgia building permits`),
+  ...GEORGIA_METRO_CITIES.map((c) => `${c} Georgia building permits`),
 ];
 
 // Known Accela URL patterns

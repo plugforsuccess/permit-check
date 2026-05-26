@@ -11,6 +11,77 @@ rather than editing it in place.
 
 -----
 
+## 2026-05-26 — Statewide Georgia expansion (Accela-only)
+
+### D34. Scope expands from Atlanta-metro to all 159 Georgia counties, Accela-only
+
+- **Conflict:** `SPEC.md` scopes the MVP to Atlanta-metro residential
+  property only (lines 3, 25, 33, 101, 117, 149, 242), with the
+  jurisdiction enum locked to `["atlanta", "gwinnett", "dekalb",
+  "fulton", "cobb"]` (SPEC §10) and address gating that rejects
+  out-of-metro addresses before payment. Cameron approved expanding to
+  every county in Georgia in a 2026-05-26 review. The product spec, the
+  Google Places autocomplete bounds, the pre-payment address gate, and
+  the agent tool enum all contradict that new scope.
+- **Resolution:** The MVP's geographic scope expands to **the state of
+  Georgia, Accela-only**. Counties that operate on Accela portals
+  (`aca-prod.accela.com/<AGENCY>` and the validated `citizenaccess.*` /
+  `accela.*` / `permits.*` variants in
+  `scripts/discover-jurisdictions.ts`) are eligible to launch. Counties
+  on other systems (OpenGov, Tyler EnerGov, MyGov, MUNIS, custom, or no
+  online portal) are **rejected with waitlist signup** — same UX as the
+  current "outside metro" gate, just with a different rule. No
+  multi-portal scraper framework in this scope; that's a separate
+  proposal if and when Cameron decides to commit to it.
+- **Why this gets a `DECISIONS.md` entry:** The Atlanta-metro
+  constraint is load-bearing in SPEC.md and shapes everything from the
+  autocomplete API call to the agent tool schema. A scope change of
+  this size lands in the docs or it becomes the kind of silent
+  precedent CLAUDE.md warns against. Logged here, then SPEC.md is
+  amended to match; the existing audit trail (D26, D33) is the
+  template.
+- **Sequenced rollout — no big-bang PR:** Adding ~159 jurisdiction
+  configs in one PR violates the eval-evidence rule (every
+  `/lib/accela/**` change owes evidence per CLAUDE.md) and risks
+  shipping unverified `columnMap` indices that silently mis-parse
+  permit data. The rollout proceeds:
+  1. **PR (this one):** SPEC scope language updated; D34 logged;
+     `scripts/discover-jurisdictions.ts` `TARGETS` expanded to all 159
+     Georgia counties. No `jurisdictions.ts` changes yet — that file
+     stays at Atlanta + Gwinnett.
+  2. **Discovery run (Cameron, locally):** `npx tsx
+     scripts/discover-jurisdictions.ts` with Google CSE env vars set.
+     Output `scripts/discovered-jurisdictions.json` is committed as the
+     source of truth for which GA counties are Accela-served.
+  3. **Selector verification PRs (one per batch of ~10 counties):**
+     `npx tsx scripts/verify-selectors.ts` against each high-confidence
+     portal; verified `JurisdictionConfig` entries (`columnMap`,
+     `hasQuadrant`, `hasDateRange`, pagination/results selectors) added
+     to `jurisdictions.ts`; eval evidence attached per PR per the
+     existing rule. The `detectJurisdiction()` function and
+     `isZipSupported()` gate update in lockstep with each batch.
+  4. **Address-gate flip:** Google Places autocomplete bounds widen
+     from Atlanta-metro to the state of Georgia bounding box; the
+     pre-payment "outside metro" rejection becomes "county not on
+     Accela — waitlist." Lands in the same PR that updates
+     `isZipSupported()` to the statewide list. The tool-input
+     `jurisdiction` field in SPEC §10 changes from a closed enum to an
+     open string with runtime validation against `JURISDICTIONS`.
+- **Out of scope of D34:** non-Accela portals. If a county is on
+  OpenGov / Tyler EnerGov / MyGov / MUNIS / custom and Cameron later
+  decides to support it, that requires a `lib/scrapers/` framework PR
+  and a fresh decision entry — D34 does not authorize it.
+- **Eval gate is unchanged:** Greenwich St SW remains golden set #1.
+  Each new jurisdiction PR adds at least one golden-set fixture for
+  that county before the jurisdiction is enabled in production. No
+  jurisdiction ships dark.
+- **Affected files (this PR):** `docs/SPEC.md` (scope language: lines
+  3, 25, 33, 101, 117, 149, 242, plus the §10 tool-schema enum gets a
+  forward-looking note); `scripts/discover-jurisdictions.ts` (`TARGETS`
+  list).
+
+-----
+
 ## 2026-04-30 — PR5 prep: flag-flip ceremony, anonymous payments, intent default
 
 ### D33. `USE_INNGEST_REPORTS` flag-flip ceremony moves from PR5 to PR6
