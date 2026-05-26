@@ -47,6 +47,7 @@ scripts/scraper-debug.*
 
 # jurisdiction bot outputs
 scripts/screenshots/
-scripts/discovered-jurisdictions.json
+# scripts/discovered-jurisdictions.json — un-ignored per D34a (2026-05-26);
+# now hand-curated and authoritative, not bot output.
 scripts/verified-configs.json
 scripts/generated-jurisdiction-configs.ts

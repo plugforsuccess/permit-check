@@ -22,7 +22,7 @@ This is PermitCheck’s first revenue product. The thesis: AI agents layered ove
 
 ## 2. Constraints
 
-- **Jurisdictions:** Atlanta + Gwinnett (already implemented). Per D34, scope expands to **all 159 Georgia counties that run on Accela**, rolled out in selector-verified batches per D34's sequencing. DeKalb, Fulton (unincorporated), and Cobb are the first batch.
+- **Jurisdictions:** Atlanta + Gwinnett (already implemented). Per D34, scope expands to **all Georgia counties that run on Accela**, rolled out in selector-verified batches per D34's sequencing. Per the 2026-05-26 inventory in `scripts/discovered-jurisdictions.json`, the confirmed Accela GA agencies beyond Atlanta + Gwinnett are **Fulton, Hall, Coweta, and Cobb (self-hosted)** — that's the first verifiable batch. **DeKalb is on Infor CIVICS, not Accela, so it drops out of scope** per D34 until/unless a multi-portal framework is approved. Same applies to Chatham, Clayton, Forsyth, Henry, Cherokee, Macon-Bibb, and Mableton (all non-Accela; see the JSON for the system each runs).
 - **Latency:** 90-second target. Longer than 2 minutes is unacceptable.
 - **Cost:** LLM variable cost <$2 per report. $29 unit price requires 85%+ gross margin.
 - **Team:** Single-developer build. No infrastructure we can’t debug alone.

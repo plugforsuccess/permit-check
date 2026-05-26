@@ -1,0 +1,100 @@
+[
+  {
+    "query": "City of Atlanta Georgia building permits",
+    "portalUrl": "https://aca-prod.accela.com/atlanta_ga/",
+    "agencyCode": "ATLANTA_GA",
+    "confidence": "high",
+    "note": "already implemented in src/lib/accela/jurisdictions.ts (ATLANTA_GA); selector-verified in production"
+  },
+  {
+    "query": "Gwinnett County Georgia building permits",
+    "portalUrl": "https://aca-prod.accela.com/GWINNETT/",
+    "agencyCode": "GWINNETT",
+    "confidence": "high",
+    "note": "already implemented in src/lib/accela/jurisdictions.ts (GWINNETT_GA); selector-verified in production"
+  },
+  {
+    "query": "Fulton County Georgia building permits",
+    "portalUrl": "https://aca-prod.accela.com/fulton/",
+    "agencyCode": "FULTON",
+    "confidence": "high",
+    "note": "Accela ACA, standard aca-prod hosting; pending verify-selectors.ts run"
+  },
+  {
+    "query": "Hall County Georgia building permits",
+    "portalUrl": "https://aca-prod.accela.com/HALLCO/",
+    "agencyCode": "HALLCO",
+    "confidence": "high",
+    "note": "Accela ACA, standard aca-prod hosting; pending verify-selectors.ts run"
+  },
+  {
+    "query": "Coweta County Georgia building permits",
+    "portalUrl": "https://aca-prod.accela.com/COWETA/",
+    "agencyCode": "COWETA",
+    "confidence": "high",
+    "note": "Accela ACA, standard aca-prod hosting; pending verify-selectors.ts run"
+  },
+  {
+    "query": "Cobb County Georgia building permits",
+    "portalUrl": "https://cobbca.cobbcounty.gov/",
+    "agencyCode": "COBB_GA",
+    "confidence": "medium",
+    "note": "Accela ACA self-hosted on county domain (not aca-prod); selector layout assumed identical to standard Accela but verify-selectors.ts must confirm before adding to jurisdictions.ts"
+  },
+  {
+    "query": "DeKalb County Georgia building permits",
+    "portalUrl": "https://epermits.dekalbcountyga.gov/",
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — Infor CIVICS, not Accela. Per D34 (Accela-only), gated at address gate with waitlist signup. Do not add to jurisdictions.ts."
+  },
+  {
+    "query": "Chatham County Georgia building permits",
+    "portalUrl": "https://buildingsafety.chathamcountyga.gov/",
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — Tyler EnerGov, not Accela. Per D34 (Accela-only), gated at address gate with waitlist signup."
+  },
+  {
+    "query": "Clayton County Georgia building permits",
+    "portalUrl": null,
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — Tyler EnerGov (subdomain TBD), not Accela. Per D34, gated at address gate with waitlist signup."
+  },
+  {
+    "query": "Forsyth County Georgia building permits",
+    "portalUrl": null,
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — Tyler EnerGov (subdomain TBD), not Accela. Per D34, gated at address gate with waitlist signup."
+  },
+  {
+    "query": "Henry County Georgia building permits",
+    "portalUrl": "https://sagesgov.com/henrycounty-ga",
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — SagesGov, not Accela. Per D34, gated at address gate with waitlist signup."
+  },
+  {
+    "query": "Cherokee County Georgia building permits",
+    "portalUrl": "https://cherokeega.com/cherokeestatus/",
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — CherokeeStatus (custom system), not Accela. Per D34, gated at address gate with waitlist signup."
+  },
+  {
+    "query": "Macon-Bibb County Georgia building permits",
+    "portalUrl": null,
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — Community Connect + Clariti split, not Accela. Per D34, gated at address gate with waitlist signup."
+  },
+  {
+    "query": "Mableton Georgia building permits",
+    "portalUrl": "https://us.cloudpermit.com/mableton/",
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — CloudPermit, not Accela. City-level (inside Cobb County). Per D34, gated at address gate with waitlist signup."
+  }
+]

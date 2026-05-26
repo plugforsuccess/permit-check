@@ -11,6 +11,52 @@ rather than editing it in place.
 
 -----
 
+## 2026-05-26 — D34 follow-up: Google PSE retired, JSON inventory is authoritative
+
+### D34a. `scripts/discover-jurisdictions.ts` is functionally retired; `scripts/discovered-jurisdictions.json` becomes the hand-curated source of truth
+
+- **Conflict:** D34 sequenced the rollout around a Google Programmable
+  Search Engine (PSE) script (`scripts/discover-jurisdictions.ts`) that
+  searched the open web for Accela portals. Per Google's 2026-01-20
+  policy change, all new PSEs are restricted to "Site Search Only" and
+  cannot search the entire web. The discovery script's `searchForPortal`
+  function (script lines 50–67) now returns no useful results for a
+  general permit-portal search, breaking the rollout's first step.
+- **Resolution:** Skip the Google step. Cameron's hand-curated
+  inventory (provided 2026-05-26) is committed verbatim to
+  `scripts/discovered-jurisdictions.json` and that file becomes the
+  authoritative source of truth for which Georgia jurisdictions run on
+  Accela. `scripts/verify-selectors.ts` already reads from that JSON
+  (script line 7), so the downstream pipeline is unchanged. The
+  discovery script stays in the repo for posterity / future restoration
+  if Google ever reverses course, but it's not run as part of the
+  workflow.
+- **Confirmed Accela GA agencies (2026-05-26 inventory):**
+  `ATLANTA_GA` (live), `GWINNETT` (live), `FULTON`, `HALLCO`, `COWETA`,
+  and `COBB_GA` (self-hosted at `cobbca.cobbcounty.gov`, not aca-prod).
+- **Confirmed non-Accela GA jurisdictions (out of scope per D34):**
+  DeKalb (Infor CIVICS), Chatham (Tyler EnerGov), Clayton (Tyler
+  EnerGov), Forsyth (Tyler EnerGov), Henry (SagesGov), Cherokee
+  (CherokeeStatus custom), Macon-Bibb (Community Connect + Clariti),
+  Mableton (CloudPermit). All gated at the address gate with waitlist
+  signup.
+- **SPEC.md amendment:** §2 jurisdictions line updated to name the four
+  new Accela counties as the first verifiable batch and to call out
+  DeKalb as out of scope (was previously listed in the first batch
+  based on a pre-D34 plan that didn't know DeKalb is on Infor).
+- **Rollout sequencing is unchanged from D34:** the next step is still
+  `npx tsx scripts/verify-selectors.ts` against the four
+  high/medium-confidence entries (FULTON, HALLCO, COWETA, COBB_GA),
+  followed by selector-verified `JurisdictionConfig` additions to
+  `src/lib/accela/jurisdictions.ts` per the existing per-batch PR flow.
+  COBB_GA needs extra care because its portal is self-hosted — the
+  selector layout is expected to match standard Accela but
+  verify-selectors must confirm rather than assume.
+- **Affected files (this commit):** `scripts/discovered-jurisdictions.json`
+  (created); `docs/SPEC.md` §2 jurisdictions line; this entry.
+
+-----
+
 ## 2026-05-26 — Statewide Georgia expansion (Accela-only)
 
 ### D34. Scope expands from Atlanta-metro to all 159 Georgia counties, Accela-only
