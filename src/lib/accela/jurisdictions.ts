@@ -110,38 +110,11 @@ export const JURISDICTIONS: Record<string, JurisdictionConfig> = {
   //   4. Only then wire detectJurisdiction() / isZipSupported().
   // ---------------------------------------------------------------------------
 
-  FULTON_GA: {
-    id: "FULTON_GA",
-    name: "Fulton County",
-    state: "GA",
-    portalUrl: "https://aca-prod.accela.com/fulton",
-    searchUrl:
-      "https://aca-prod.accela.com/fulton/Cap/CapHome.aspx?module=Building",
-    modules: [
-      {
-        name: "Building",
-        moduleKey: "Building",
-        searchUrl:
-          "https://aca-prod.accela.com/fulton/Cap/CapHome.aspx?module=Building",
-      },
-    ],
-    hasQuadrant: false, // unverified
-    hasDateRange: false, // unverified
-    nextPageSelector: "a.aca_simple_text",
-    resultsTableSelector: "#ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList",
-    // columnMap copied from Gwinnett as a best-guess template; verify before
-    // routing real traffic here.
-    columnMap: {
-      filedDate: 1,
-      recordNumber: 2,
-      recordType: 3,
-      description: 4,
-      permitName: 3,
-      status: 5,
-      address: 8,
-      issuedDate: -1,
-    },
-  },
+  // FULTON_GA removed 2026-05-26 — manual verification confirmed Fulton
+  // County does not run on Accela. Their permit data is published via
+  // GIS open data at gisdata.fultoncountyga.gov. Out of scope per D34
+  // (Accela-only); see scripts/discovered-jurisdictions.json for the
+  // corrected inventory entry.
 
   HALL_GA: {
     id: "HALL_GA",

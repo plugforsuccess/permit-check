@@ -15,10 +15,10 @@
   },
   {
     "query": "Fulton County Georgia building permits",
-    "portalUrl": "https://aca-prod.accela.com/fulton/",
-    "agencyCode": "FULTON",
-    "confidence": "high",
-    "note": "Accela ACA, standard aca-prod hosting; pending verify-selectors.ts run"
+    "portalUrl": "https://gisdata.fultoncountyga.gov/search?tags=permits",
+    "agencyCode": null,
+    "confidence": "low",
+    "note": "OUT OF SCOPE — manually verified 2026-05-26: aca-prod.accela.com/fulton/ does not load; Fulton publishes permit data via ArcGIS open data instead. Not Accela. Per D34 (Accela-only), gated at address gate with waitlist signup. The GIS feed could be a worthwhile future integration (structured data, no scraping) but would require a separate D-entry to expand scope beyond Accela."
   },
   {
     "query": "Hall County Georgia building permits",
