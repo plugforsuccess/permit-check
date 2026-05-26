@@ -91,6 +91,153 @@ export const JURISDICTIONS: Record<string, JurisdictionConfig> = {
       issuedDate: -1, // not in results table
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // UNVERIFIED — D34a 2026-05-26 batch
+  // ---------------------------------------------------------------------------
+  // The four configs below are added per the hand-curated inventory in
+  // `scripts/discovered-jurisdictions.json`. They are NOT wired into
+  // `detectJurisdiction()` or `isZipSupported()` yet — selectors and
+  // columnMap indices have not been verified against the live portals.
+  // The Gwinnett-style template is used as a starting point because all
+  // four are county-level Accela portals (not city-level like Atlanta).
+  //
+  // Before enabling any of these in production:
+  //   1. Run a real scrape against a known address in the county.
+  //   2. Compare the parsed permit fields to what the portal shows in
+  //      the browser. Adjust columnMap indices and selectors as needed.
+  //   3. Add a golden-set fixture for the county per the eval rule.
+  //   4. Only then wire detectJurisdiction() / isZipSupported().
+  // ---------------------------------------------------------------------------
+
+  FULTON_GA: {
+    id: "FULTON_GA",
+    name: "Fulton County",
+    state: "GA",
+    portalUrl: "https://aca-prod.accela.com/fulton",
+    searchUrl:
+      "https://aca-prod.accela.com/fulton/Cap/CapHome.aspx?module=Building",
+    modules: [
+      {
+        name: "Building",
+        moduleKey: "Building",
+        searchUrl:
+          "https://aca-prod.accela.com/fulton/Cap/CapHome.aspx?module=Building",
+      },
+    ],
+    hasQuadrant: false, // unverified
+    hasDateRange: false, // unverified
+    nextPageSelector: "a.aca_simple_text",
+    resultsTableSelector: "#ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList",
+    // columnMap copied from Gwinnett as a best-guess template; verify before
+    // routing real traffic here.
+    columnMap: {
+      filedDate: 1,
+      recordNumber: 2,
+      recordType: 3,
+      description: 4,
+      permitName: 3,
+      status: 5,
+      address: 8,
+      issuedDate: -1,
+    },
+  },
+
+  HALL_GA: {
+    id: "HALL_GA",
+    name: "Hall County",
+    state: "GA",
+    portalUrl: "https://aca-prod.accela.com/HALLCO",
+    searchUrl:
+      "https://aca-prod.accela.com/HALLCO/Cap/CapHome.aspx?module=Building",
+    modules: [
+      {
+        name: "Building",
+        moduleKey: "Building",
+        searchUrl:
+          "https://aca-prod.accela.com/HALLCO/Cap/CapHome.aspx?module=Building",
+      },
+    ],
+    hasQuadrant: false,
+    hasDateRange: false,
+    nextPageSelector: "a.aca_simple_text",
+    resultsTableSelector: "#ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList",
+    columnMap: {
+      filedDate: 1,
+      recordNumber: 2,
+      recordType: 3,
+      description: 4,
+      permitName: 3,
+      status: 5,
+      address: 8,
+      issuedDate: -1,
+    },
+  },
+
+  COWETA_GA: {
+    id: "COWETA_GA",
+    name: "Coweta County",
+    state: "GA",
+    portalUrl: "https://aca-prod.accela.com/COWETA",
+    searchUrl:
+      "https://aca-prod.accela.com/COWETA/Cap/CapHome.aspx?module=Building",
+    modules: [
+      {
+        name: "Building",
+        moduleKey: "Building",
+        searchUrl:
+          "https://aca-prod.accela.com/COWETA/Cap/CapHome.aspx?module=Building",
+      },
+    ],
+    hasQuadrant: false,
+    hasDateRange: false,
+    nextPageSelector: "a.aca_simple_text",
+    resultsTableSelector: "#ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList",
+    columnMap: {
+      filedDate: 1,
+      recordNumber: 2,
+      recordType: 3,
+      description: 4,
+      permitName: 3,
+      status: 5,
+      address: 8,
+      issuedDate: -1,
+    },
+  },
+
+  // COBB_GA is Accela ACA but self-hosted at cobbca.cobbcounty.gov (not
+  // aca-prod.accela.com). The search URL path is best-guessed based on the
+  // standard Accela self-hosted layout — verify before enabling.
+  COBB_GA: {
+    id: "COBB_GA",
+    name: "Cobb County",
+    state: "GA",
+    portalUrl: "https://cobbca.cobbcounty.gov",
+    searchUrl:
+      "https://cobbca.cobbcounty.gov/Cap/CapHome.aspx?module=Building",
+    modules: [
+      {
+        name: "Building",
+        moduleKey: "Building",
+        searchUrl:
+          "https://cobbca.cobbcounty.gov/Cap/CapHome.aspx?module=Building",
+      },
+    ],
+    hasQuadrant: false,
+    hasDateRange: false,
+    nextPageSelector: "a.aca_simple_text",
+    resultsTableSelector: "#ctl00_PlaceHolderMain_dgvPermitList_gdvPermitList",
+    columnMap: {
+      filedDate: 1,
+      recordNumber: 2,
+      recordType: 3,
+      description: 4,
+      permitName: 3,
+      status: 5,
+      address: 8,
+      issuedDate: -1,
+    },
+  },
 };
 
 export function getJurisdiction(id: string): JurisdictionConfig {
