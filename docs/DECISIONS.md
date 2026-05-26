@@ -11,6 +11,78 @@ rather than editing it in place.
 
 -----
 
+## 2026-05-26 — D35: Scope expands beyond Accela to include ArcGIS open-data feeds
+
+### D35. ArcGIS Feature Service integration approved for jurisdictions that publish permit data via open data instead of Accela ACA
+
+- **Conflict:** D34 (2026-05-26) scoped jurisdiction support to
+  Accela-only. Manual verification on the same day confirmed Fulton
+  County does not run on Accela — `aca-prod.accela.com/fulton/` does
+  not load. Fulton instead publishes permit data through an ArcGIS
+  Hub instance at `gisdata.fultoncountyga.gov` (sample dataset
+  confirmed 2026-05-26 with real address-level rows including
+  `Number`, `Type Description`, `Initiated Date`, `Location`, and
+  workflow task fields; data source attribution shows `ARCGIS` as the
+  `created_user`). D34's Accela-only constraint blocks Fulton.
+- **Resolution:** Scope expands to **also include ArcGIS Feature
+  Service open-data feeds** as a second supported integration type,
+  alongside Accela ACA. Each Georgia jurisdiction is classified at the
+  address gate as one of:
+  - **Accela ACA** (existing path: `lib/accela/`)
+  - **ArcGIS Feature Service** (new path, location TBD pending framework
+    vs one-off decision below)
+  - **Out of scope** (every other system — Tyler EnerGov, Infor CIVICS,
+    SagesGov, CloudPermit, Clariti, Community Connect, custom — gated
+    to waitlist signup)
+- **Why ArcGIS belongs in scope and the others don't:** ArcGIS Feature
+  Services are a REST API returning structured JSON. No browser
+  automation, no scraping fragility, lower latency, lower cost. The
+  failure modes look more like "schema column renamed" than "DOM
+  selector broke." That's strictly closer to how the deterministic
+  layer of the agent is supposed to behave (CLAUDE.md "deterministic
+  layer" rules). Tyler EnerGov, Infor CIVICS, SagesGov, etc. each
+  require browser-based scraping against a different proprietary UI;
+  adding any of them is a per-system framework. ArcGIS Hub is a single
+  framework that covers any jurisdiction publishing through it.
+- **Sequenced rollout:**
+  1. **D35 entry (this commit).** Decision logged. No integration code
+     yet.
+  2. **Framework vs one-off pick (next):** Cameron confirms whether
+     the ArcGIS integration is built as a Fulton-specific module or as
+     a generic `lib/scrapers/arcgis/` framework that handles any ArcGIS
+     Hub permit feed. Framework version costs ~2x but pays back the
+     first time a second GA county on ArcGIS is added (and Chatham,
+     among others, is a candidate).
+  3. **Feature Service URL captured:** Cameron pastes the underlying
+     ArcGIS REST endpoint for Fulton's permit dataset (something
+     ending in `/FeatureServer/0` or `/MapServer/0`). The integration
+     can't be written without it; the Hub page hides the raw URL.
+  4. **Integration PR.** New code under either
+     `lib/scrapers/arcgis/` (framework) or `lib/fulton/` (one-off).
+     Adds `getJurisdiction("FULTON_GA")`-equivalent for the GIS path.
+     Eval evidence: a real query for a known Alpharetta-area address
+     (e.g. `13020 Providence Road, Alpharetta, GA, 30009`, confirmed
+     2026-05-26 to exist in the dataset as `PLR240011`).
+  5. **Inventory + address-gate update.** Fulton flips from "out of
+     scope" to "in scope (GIS)" in `scripts/discovered-jurisdictions.json`.
+     Detect/route logic gains a "what backend does this jurisdiction
+     use" branch.
+- **Quirks to handle in the parser:** the Fulton dataset is
+  **denormalized** — one row per workflow task per permit, not one row
+  per permit. Filter to `Task - Task Code = B-ISSUEPER` (or whatever
+  the issued-permit task code is per jurisdiction) to collapse to one
+  row per permit before returning to the agent. Document the filter as
+  a per-jurisdiction config field so other ArcGIS-published feeds with
+  different workflow encoding can override it.
+- **Out of scope of D35:** Tyler EnerGov, Infor CIVICS, SagesGov,
+  CloudPermit, Clariti, Community Connect, and custom systems. Each
+  remains gated to waitlist signup. If any of these later needs
+  support, a fresh D-entry authorizes it — D35 does not.
+- **Affected files (this commit):** this entry. SPEC.md and
+  jurisdictions inventory updates land in the integration PR, not here.
+
+-----
+
 ## 2026-05-26 — D34 follow-up: Google PSE retired, JSON inventory is authoritative
 
 ### D34a. `scripts/discover-jurisdictions.ts` is functionally retired; `scripts/discovered-jurisdictions.json` becomes the hand-curated source of truth
