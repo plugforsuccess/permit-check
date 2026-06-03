@@ -11,6 +11,90 @@ rather than editing it in place.
 
 -----
 
+## 2026-06-03 — Strategic: B2B underwriting data feed (OPEN — Cameron + counsel)
+
+> This entry is a **decision memo, not a resolution.** Unlike every entry
+> below it, nothing here is signed off. It captures a product-direction
+> question raised during the GA permit-ingestion work so Cameron can decide
+> deliberately instead of having a pivot accrete inside a feature branch. No
+> code commits toward this option until Cameron greenlights it.
+
+### D34. Should PermitCheck build a bulk permit-data feed for insurance carriers? (OPEN)
+
+- **Where it came from:** While scoping statewide GA permit ingestion, the
+  question surfaced of whether pay-per-report ($29, on-demand) is the best
+  monetization of the permit corpus, or whether a B2B underwriting feed is the
+  larger opportunity. BuildFax (now Verisk) was named as the comp.
+
+- **The conflict with current architecture:** Everything in `CLAUDE.md` is
+  built around on-demand, per-property economics — the `properties`/`permits_v2`
+  shared cache with a 30-day TTL, scrape-just-in-time, cost-per-report ≤ $2.00
+  (D5, D6). An underwriting feed inverts that: it needs **completeness**
+  (every property, not just searched ones), **multi-year historical depth**
+  (not a 30-day TTL), a **freshness SLA**, and **normalized, accuracy-bounded**
+  records. That is a different data asset and a different schema — not the
+  per-property cache. Building it is a pivot, not a feature.
+
+- **Is the market real?** Yes, and proven. BuildFax was acquired by Verisk
+  (folded into ISO), integrated into the Duck Creek underwriting platform, and
+  expanded to Canadian P&C insurers — a dead product does not expand
+  internationally. The "permit history → underwriting signal" thesis is
+  settled: carriers pay for it.
+
+- **The competitive reality (why this is hard):** The buyers (P&C carriers)
+  already source property/permit/risk data from entrenched giants — Verisk/
+  BuildFax (the direct comp), LexisNexis (CLUE), Guidewire/HazardHub, Nearmap
+  (used by all top-10 P&C carriers), Moody's, Precisely. The moat is **national
+  coverage + carrier relationships + being plumbed into the underwriting
+  workflow (Duck Creek/Guidewire)** — not the ability to scrape permits. A
+  GA-metro dataset, however good, does not beat that head-on.
+
+- **The realistic wedge (if pursued):**
+  1. **Regional depth** — demonstrably better/fresher metro-Atlanta/GA permit
+     data than BuildFax, sold to GA-focused carriers/MGAs (or sold *to*
+     Verisk/BuildFax as a data source).
+  2. **Feeder, not frontal competitor** — license regional data up to a larger
+     platform. Lower ceiling, shorter path to revenue.
+  3. **Derived signals, not raw rows** — "unpermitted-work risk score," "roof
+     age from permits," etc. Leverages the analysis the agent already does.
+
+- **Blockers that must clear before any build (Cameron + counsel):**
+  1. **Data rights / licensing.** Public records are public, but *bulk
+     redistribution to commercial buyers* — especially data gathered via
+     scraping with stealth/residential proxies (see the "evasion authorized"
+     claim from the ingestion thread) — is a licensing/ToS minefield. BuildFax
+     *licenses* data; it does not scrape-and-resell. This intersects the
+     existing hard rule against ToS-violating scraping (D10) and the
+     litigation-adjacency posture. **Counsel question, gating.**
+  2. **Accuracy liability.** A wrong/missing permit that drives an underwriting
+     decision (pricing/denial) is materially heavier liability than a $29
+     consumer report with a caveat — and PermitCheck is already adjacent to
+     active litigation involving Cameron.
+  3. **Coverage expectation.** Carriers underwrite nationally; a GA-only feed
+     is a niche sale unless positioned explicitly as the regional-depth play.
+  4. **Sales motion / company shape.** Selling to carriers is a long enterprise
+     cycle — a different company than $29 self-serve (team, runway, investor
+     expectations).
+
+- **No-regret move already in flight:** The GIS-first ingestion substrate
+  (`scripts/discover-gis-endpoints.ts`, and the planned `lib/gis/` client +
+  jurisdiction expansion) serves the $29 product **today** (more coverage =
+  more sellable addresses; warmer cache = faster reports) *and* is the natural
+  seed of a permit corpus **if** the underwriting pivot is greenlit. So coverage
+  expansion is worth doing regardless of how D34 resolves.
+
+- **Proposed decision for Cameron:** (a) confirm whether PermitCheck is willing
+  to explore becoming a B2B data company at all; if no, close D34 and keep the
+  ingestion work scoped purely to the $29 product. If yes, (b) get counsel to
+  rule on data-licensing/redistribution rights for scraped vs. GIS-open-data
+  sources *before* any corpus is built, and (c) decide which wedge (regional
+  depth / feeder / derived signals) is the entry point. **Until (a)–(c), no
+  schema, no bulk-ingestion engine, no Edge-Function Accela client.**
+
+- **Status:** OPEN. Owner: Cameron Wiley (+ counsel for blocker #1).
+
+-----
+
 ## 2026-04-30 — PR5 prep: flag-flip ceremony, anonymous payments, intent default
 
 ### D33. `USE_INNGEST_REPORTS` flag-flip ceremony moves from PR5 to PR6
