@@ -1,215 +1,160 @@
 # Data Collection Strategy — PermitCheck
 
-**Status:** Draft for review. **Owner:** Cameron Wiley. **Author:** agent (claude/georgia-permit-ingestion).
+**Status:** Draft for review (rev. 2). **Owner:** Cameron Wiley. **Author:** agent (claude/georgia-permit-ingestion).
 **Date:** 2026-06-03.
 
 This is an analysis-and-recommendation document. **No code ships from it.** It feeds the post-MVP roadmap and the (gated) Market B preparation work.
 
-> **Framing note — read first.** This document treats **Market A (real-estate transaction participants) as the live priority** and **Market B (insurance-carrier data licensing) as gated optionality.** That framing is deliberate and is the *honest* state of the repo, not a re-litigation of strategy: the only decision on record about the carrier thesis is **D34, which is marked OPEN and gated on Cameron + counsel** (data-licensing / redistribution legal blockers). The task prompt, `docs/PR9_SCOPE.md`, and a comment in `src/lib/agent/schemas.ts` all reference decisions **D29 (carrier thesis), D30 (agent channel), and D37 (hard-market strategy) that do not exist in `DECISIONS.md`.** See §7. Market B work in this document is limited to *cheap, no-regret optionality* that does not commit engineering spend toward an unratified, legally-unscoped pivot.
+> **Revision note.** Rev. 1 wrongly claimed "there is no analytical engine yet." That was an error: PermitCheck **ships a paid AI report in production today** via the legacy engine (see §1). Rev. 2 corrects the spine to: *legacy engine is live; the new Inngest agent loop is a structured-output upgrade that's stubbed; the data layer should be **ingestion-first** where Georgia jurisdictions allow it.*
+
+> **Framing.** **Market A (real-estate transaction participants) is the live priority. Market B (insurance-carrier data licensing) is gated optionality** — the only decision on record is **D34 (OPEN, gated on Cameron + counsel** for data-licensing/redistribution). The task prompt, `PR9_SCOPE.md`, and `schemas.ts` cite **D29/D30/D37, which do not exist in `DECISIONS.md`** (see §7).
 
 ---
 
 ## 1. Current-state audit
 
-The task prompt assumes working multi-jurisdiction scrapers, a property cache with hit/miss instrumentation, and an agent loop that produces analytical reports. **The actual state diverges materially.** Surfaced explicitly, because the recommendations depend on it.
+The task assumed working multi-jurisdiction scrapers, an instrumented cache, and an agent loop producing reports. Actual state, verified against code:
 
-| Audit question | Reality (verified against code, 2026-06-03) |
+| Audit question | Reality (2026-06-03) |
 |---|---|
-| **Jurisdictions actively scraping** | **Two: Atlanta + Gwinnett**, via one Accela ACA portal scraper (`src/lib/accela/scraper.ts`, config in `jurisdictions.ts`). The schema enum (`schemas.ts:jurisdictionSchema`) lists `atlanta, gwinnett, dekalb, fulton, cobb` "per D3", but **dekalb/fulton/cobb are enum values with no scraper behind them.** |
-| **Fields each scraper extracts → where** | `PermitRecord` = `recordNumber, type, status (Issued\|Finaled\|Expired\|Void\|In Review\|Unknown), filedDate, issuedDate, description, address, module, inspections`. **No contractor name, no valuation, no parcel_id, no finaled_date.** This is *narrower* than both `permits_v2` (has `contractor_name, contractor_license, valuation, finaled_date, expiration_date`) and `schemas.ts:permitRecordSchema`. Scraper output currently feeds the **legacy** `lookups`/`permits` path; the `permits_v2` write path (`search_permits` tool) is a stub. |
-| **Property cache + hit/miss instrumentation** | Tables `properties` + `permits_v2` exist (migration `019`, applied to prod). **The cache read/write logic is `search_permits.ts`, which throws `not_implemented`.** The cache is **never exercised and has zero hit/miss instrumentation.** A separate, real module — `property-data.ts` — calls RealEstateAPI.com (REAPI) for property facts, but it belongs to the **legacy** path and is not wired to the `properties` cache. |
-| **Agent loop end-to-end** | **No.** All 8 steps (`src/lib/agent/steps/*`) and all 4 tools (`search_permits`, `get_property_records`, `get_code_violations`, `compare_footprint_to_permits`) throw `not_implemented (PR3 scaffold)`. `USE_INNGEST_REPORTS` is `false`. **No property has ever been analyzed by the agent path.** |
-| **Data sources beyond permits** | **Property records: REAPI** — real, legacy path (`year_built, sqft, assessed_value, owner_occupied, investor_owned`, etc.). **Contractor licenses: none** (not even extracted from permits). **Code violations: stub tool.** **Footprint comparison: stub tool.** `system_attestation_profile`: a Zod **schema/contract only** (`schemas.ts` + `PR9_SCOPE.md`) — never populated, because the analyze step is a stub. |
+| **Jurisdictions scraping** | **Atlanta + Gwinnett**, one Accela ACA portal scraper (`lib/accela/scraper.ts`). The schema enum lists `dekalb/fulton/cobb` "per D3" but **no scrapers exist behind them.** |
+| **Fields extracted → where** | `PermitRecord` = recordNumber, type, status (Issued/Finaled/Expired/Void/In Review/Unknown), filedDate, issuedDate, description, address, module, inspections. **No contractor, valuation, parcel_id, or finaled_date.** Feeds the **legacy** `lookups`/`permits` path. |
+| **Property cache + instrumentation** | `properties`/`permits_v2` tables exist (migration 019, on prod). The cache read/write path (`search_permits` tool) **throws `not_implemented`** — never exercised, **zero hit/miss instrumentation.** The live engine uses the legacy tables + a 24h cache (`lookup/initiate`), not the 30-day per-property cache. |
+| **Agent loop end-to-end** | **Two engines.** **(a) Legacy — LIVE:** `lookup/initiate` (scrape) → Stripe webhook → REAPI enrich → **`generatePermitSummary()` (real Sonnet call)** → store in `reports` → **`sendReportEmail()`**. Ships paid reports today. **(b) New Inngest agent loop — STUBBED:** all 8 steps + 4 tools throw `not_implemented`; `USE_INNGEST_REPORTS=false`. |
+| **Data sources beyond permits** | **Property records: REAPI** (live, legacy — year built, sqft, assessed value, owner-occupied, investor-owned). **Contractor licenses: none** (not extracted). **Code violations / footprint: stub tools.** `system_attestation_profile`: schema contract only, never populated (lives in the stubbed path). |
 
-### What this means for the whole document
+### What this means
 
-**The premise "optimize the data-collection architecture" is one phase early.** You cannot optimize a data layer that does not yet run end-to-end. The single highest-leverage data work right now is not breadth, freshness, or attestation coverage — it is **getting the loop to produce one real report against one Atlanta property** (PR6 deterministic steps → real tool implementations → PR9 analysis). Every recommendation below is therefore sequenced relative to that gate, not presented as if the engine already exists.
+There **is** a working report engine — the **legacy summary path**, in production, delivering paid AI reports. So data-collection optimization is **not premature**; improvements (more jurisdictions, contractor extraction, better caching) benefit the live product immediately.
 
-There is one genuinely-live revenue path — the **legacy `$9.99`(?) summary path** (`summary.ts`, `/api/lookup/*`, REAPI enrichment). It produces a basic permit summary, not the underwriting-grade report the two-market strategy assumes. It is usable today for **demand validation** (see §2) while the agent path is built.
+What's *not* built is the **structured, attestation-bearing output** (`system_attestation_profile`, per-permit `attestation_status`, evidence-cited red flags) — that lives only in the stubbed Inngest path. The live engine produces a good consumer summary, not that structured signal. The two-market strategy is premised on that structured output, so "the engine that produces *the structured signal*" is the real gap — a much narrower claim than rev. 1's.
+
+**Cutover context:** per `CLAUDE.md`'s parallel-tables strategy, the new path is meant to *replace* the legacy one once `USE_INNGEST_REPORTS` flips. Until then, the legacy engine is the product and the optimization target; the new path is the upgrade.
 
 ---
 
 ## 2. Market A data-collection plan (0–12 months)
 
-Market A's data priorities, in the order they actually unblock value:
+### 2.1 Acquisition model: ingestion-first, per Georgia reality
 
-### 2.0 Gate: make the loop produce one report (prerequisite to everything else)
+The decision is **per-jurisdiction**, driven by how the county exposes data. Operator-verified inventory (2026-06-03; endpoints/fields to confirm at build time — egress-blocked from this environment):
 
-Nothing in §2.1–2.5 returns value until the agent path runs. Realistic critical path (per `PR9_SCOPE.md` dependencies):
-
-| Step | Work | Rough cost |
-|---|---|---|
-| PR6 | Deterministic steps 1+2 (normalize + parcel) real; flip `USE_INNGEST_REPORTS` | 1–2 eng-weeks |
-| Tools | `search_permits` real (cache-read → scraper-fallthrough), `get_property_records` real (wrap existing REAPI) | 2–3 eng-weeks |
-| PR9 | Analysis step real (populates `system_attestation_profile`) | 2–3 eng-weeks |
-| PR10 | Report generation (Opus) | 1–2 eng-weeks |
-| PR7 | Eval harness + Greenwich fixture (the merge gate) | 1–2 eng-weeks + Cameron fixture authoring |
-
-**~7–12 eng-weeks to first defensible report.** Until this lands, "data collection optimization" is theoretical. This is the honest top of the roadmap.
-
-### 2.1 Geographic breadth — but tiered by extraction cost
-
-Market A wins on coverage breadth. But "add 10 Southeast jurisdictions" is not one cost — it is three, and the repo's config-driven Accela pattern only makes the cheap tier cheap.
-
-| Tier | Source type | Effort/jurisdiction | Notes |
+| Model | Jurisdictions | How | Effort |
 |---|---|---|---|
-| **T1 — Accela ACA clone** | Same `aca-prod.accela.com` portal, config row in `jurisdictions.ts` + selector verification | **0.5–1.5 eng-weeks** | The Gwinnett pattern. DeKalb, Fulton, Cobb are *likely* here (verify portal). Cheapest coverage you will ever buy. |
-| **T2 — Esri GIS FeatureServer** | County open-data `/query` endpoint (public, paginated) | **1–3 eng-weeks** | Per `scripts/discover-gis-endpoints.ts`. Cheaper and more robust than scraping where available; many GA/NC/FL counties publish parcels and some permits. **No anti-bot fight.** Field-name normalization is the work. |
-| **T3 — New vendor / Tyler EnerGov / custom portal** | Bespoke scraper or headless-browser adapter | **3–6 eng-weeks** | Tyler EnerGov / Citizen Access portals, custom municipal sites. This is where Florida MSAs and many target metros actually live. Expensive, brittle, ongoing maintenance. |
+| **Bulk GIS / open-data ingest** (turn-key) | **City of Atlanta**, **Fulton County** | Pull the published "Building Permits" FeatureServer/CSV into the local DB; serve lookups from local DB | **Easy** — one GIS-ingest pipeline, ~1–3 wk to first county, ~0.5–1 wk each after |
+| **Scheduled CSV / open-records drop** | **Gwinnett, DeKalb** | Don't fight the portal — arrange a recurring CSV export from the planning dept; ingest the CSV on a schedule | **Medium** — CSV ingester (~1 wk) + the data-sharing arrangement (ops/relationship, BuildFax-style) |
+| **On-demand portal scrape** | **Chatham/Savannah (eTRAC)** + most of GA | Live per-address scrape at request time + cache | **Hard/fragile** — current Accela approach; only where demand justifies |
 
-**Recommendation:** Exhaust T1 (finish the GA-metro set the schema already promises) before any out-of-state expansion. Use T2 (GIS) as the default for new geographies wherever a FeatureServer exists; fall back to T3 only when a target metro has no API and the demand justifies it. **Do not enumerate a jurisdiction in `jurisdictionSchema` until a scraper exists behind it** — the current dekalb/fulton/cobb enum values are a trap (they imply coverage that isn't there).
+**Key wins from this map:**
+1. **Migrate Atlanta off the fragile scraper to clean ingestion.** Highest-volume jurisdiction, currently portal-scraped, has a bulk feed → replace the scraper with an ingest job. Reliability + cost + latency win on the jurisdiction you already serve.
+2. **Add Fulton (major metro county) cheaply** via the same pipeline. Atlanta + Fulton ≈ a large share of metro-Atlanta transaction volume, via the easy path.
 
-Detailed ordered list in §5.
+**The honest ceiling:** ingestion-first yields **two** turn-key GA jurisdictions. Breadth beyond Atlanta + Fulton requires the CSV-drop model (Gwinnett/DeKalb) or portal scraping (everyone else). "Ingest everything" is not available in Georgia; "ingest the two that allow it, arrange CSV drops for the next two, scrape only where forced" is.
 
-### 2.2 Permit data + property records — close the field gap first
+**ARC (Atlanta Regional Commission)** is a macro aggregator (counts by tract/city) — useful for a **"State of Unpermitted Work" marketing/data report** and market context, **not** a per-property lookup source. Don't wire it into the report engine.
 
-The scraper extracts fewer fields than the schema and the analysis layer need. Before breadth, **widen depth-per-record to the schema contract** for the two jurisdictions you already have:
+**Out-of-state (Charlotte, Nashville, Tampa, Orlando…):** unknown until each is inventoried the same way. The GA pattern (mostly portals/FOIA, a few GIS) likely repeats. `JURISDICTION_FRAGMENTATION_AUDIT.md` does not exist yet (see §8) — building it = running the same FeatureServer/CSV/portal test per target metro.
 
-- **Extract contractor name + license** from Accela detail pages (currently dropped). *Prerequisite for §2.3 and for any contractor-quality red flag.* ~1–2 eng-weeks (detail-page fetch is the cost; `inspections` already proves the detail-fetch pattern exists).
-- **Extract `finaled_date`, `expiration_date`, valuation** where the portal exposes them. These directly feed `attestation_status` derivation (PR9 rules: `finaled` requires non-null `finaled_date`). ~1 eng-week.
-- **Property facts** are already covered by REAPI (`property-data.ts`) — wire it into `get_property_records` rather than rebuild. ~0.5 eng-week.
+### 2.2 What to build: the bulk-ingest pipeline
 
-### 2.3 Contractor data hygiene — honest reframe
+A per-jurisdiction sync job: (1) pull the GIS/CSV feed (paginated API or file), (2) normalize fields to the `permits_v2` schema, (3) **upsert** on `(jurisdiction, permit_number)` (the unique constraint exists), (4) re-sync on a schedule tuned to the county's update cadence. This is clean API-pulls + DB upserts — **not** HTML scraping. ~2–4 eng-weeks for the pipeline + Atlanta + Fulton.
 
-The prompt frames this as "clean up owner-builder aggregation, add license status." **The repo is a step behind that:** contractor data isn't dirty, it's *absent* — the scraper doesn't extract it at all. So the plan is:
+Lookups then check the **local DB first**, fall back to live scrape only for portal-only jurisdictions not yet ingested.
 
-1. **Extract** contractor name + license (§2.2). *Without this, there is nothing to clean.*
-2. **Normalize** owner-builder: collapse "OWNER", "OWNER/BUILDER", "SELF", "HOMEOWNER" to a single `owner_builder` flag rather than treating them as distinct contractors. ~0.5 eng-week.
-3. **License status / disciplinary actions:** requires a *new external source* (GA Secretary of State / licensing board lookup). This is a T3-equivalent integration, **~2–4 eng-weeks**, and is an optimization, not MVP. Defer until contractor extraction is live and a user actually asks for license status.
+### 2.3 The field-depth caveat (verify before relying on bulk feeds)
 
-Avoid BuildFax's "popularity rating" failure mode by **not** computing decorative contractor stats — surface structured facts (name, license, status, permit count on this property) and let the analysis layer reason over them.
+Bulk feeds give **coverage + status**, not necessarily **depth**:
+- **Fulton** (per inventory): Permit ID, Job Type, Address, SqFt, **Parcel PIN**, Status — **but no contractor, no finaled/inspection date, no valuation.**
+- **Atlanta:** permit stages (ACA Pending/Under Review/Issued/Closed), zoning, lat/long.
 
-### 2.4 Cache strategy — you can't tune what you don't measure
+Implications:
+- **`attestation_status` from status alone is partial.** Full PR9 logic wants `finaled_date`; a bulk feed with only a status string gives `finaled`/`issued_open`/`void` but blurs `expired_unfinaled`. Document per-feed.
+- **Contractor data still absent.** §2.4's contractor work can't be satisfied by these bulk feeds — contractor name/license likely require the **portal detail page**. So even for Atlanta/Fulton, the richest reports may use a **hybrid**: bulk-ingest the permit list, then enrich *only high-signal permits* from the portal. Don't over-build this; flag it as optional depth.
 
-The cache has no instrumentation, so any TTL recommendation today is a guess. Sequence:
+### 2.4 Contractor data hygiene — extract before clean
 
-1. **Instrument first.** Emit `cache_hit` / `cache_miss` `report_events` with `jurisdiction` and `age_at_hit` when `search_permits` is implemented. ~0.5 eng-week, and it's the precondition for every other cache decision. **Highest-priority cache work.**
-2. **Default TTL: 30 days** (already the documented `properties` design), justified by Accela portals updating in near-real-time but residential permit *velocity* per property being low.
-3. **Jurisdiction-dependent TTL once data exists:** GIS-sourced jurisdictions inherit their upstream refresh lag (nightly–weekly, sometimes multi-week) — there's no value in a 1-day TTL on data the county refreshes weekly. Set GIS TTL ≥ the source's refresh interval.
-4. **Pre-warming:** defer. Pre-warming high-traffic zips is only justified once instrumentation shows (a) real repeat-query concentration and (b) cache misses inside the latency budget. Pre-warming before you have traffic data spends compute on properties nobody requests — the exact anti-pattern the per-property cache exists to avoid.
+Contractor data isn't dirty, it's **absent** (scraper drops it; bulk feeds mostly lack it). Sequence: (1) **extract** contractor name/license (portal detail page or any feed that carries it) ~1–2 wk; (2) **normalize** owner-builder variants to one `owner_builder` flag ~0.5 wk; (3) **license status/disciplinary** = new external source (GA licensing board), ~2–4 wk, defer until requested. Avoid BuildFax's "popularity rating" failure mode — surface structured facts, not decorative stats.
 
-### 2.5 Latency + cost
+### 2.5 Cache strategy — instrument first
 
-No measured numbers exist (loop doesn't run). Known risk points and targets:
+No instrumentation exists. (1) Emit `cache_hit`/`cache_miss` events with `jurisdiction` + `age_at_hit` when the cache path is implemented (~0.5 wk) — precondition for everything else. (2) Default 30-day TTL. (3) For ingested jurisdictions, "freshness" = your **re-sync cadence**, not a per-lookup TTL — set it to the county's update interval. (4) Pre-warming: defer until instrumentation proves repeat-query concentration.
 
-- **Latency risk:** Step 4 (`gather`, 20s budget) dispatches scrapers; Accela "throttles and times out regularly" (CLAUDE.md). Enforce per-tool timeouts, `Promise.all` parallel dispatch (already specified), and **cache-first** so cache hits never touch the scraper. The 90s budget is at risk almost entirely in the scrape, not the LLM calls.
-- **Cost targets (from SPEC/CLAUDE):** LLM ≤ **$2.00/report**; data-API (REAPI) ~$0.10–0.50/lookup; **cache-hit rate is the lever** that makes a $29 price work at 85%+ margin. Target ≥60% hit rate once multi-user traffic exists in a jurisdiction; measure before committing.
+### 2.6 Latency + cost
 
----
-
-## 3. Market B preparation — gated optionality only (per D34)
-
-**Constraint:** Market B is not a funded workstream. D34 is OPEN and gated on Cameron + counsel for the data-licensing/redistribution legal question. Therefore Market B "preparation" here is restricted to **moves that cost ~zero, are good for Market A anyway, and merely avoid foreclosing Market B.** Anything requiring Market-B-specific engineering investment is explicitly *out of scope until D34 is ratified.*
-
-### 3.1 Per-permit attestation status — already preserved, nothing to build now
-
-The `system_attestation_profile` / `attestation_status` surface is **already locked into the schema** (`schemas.ts`, `PR9_SCOPE.md`) and is *consumed by the Market A investor analysis anyway* (unpermitted-work / expired-permit red flags need it). So:
-
-- **No Market-B-specific work required.** Implementing PR9 for Market A *is* the attestation work.
-- **Honest coverage caveat:** attestation can only be derived where the scraper extracts `status` + `finaled_date`. Accela jurisdictions expose status (the enum maps cleanly: Finaled→`finaled`, Expired→`expired_unfinaled`, Void→`void`, Issued→`issued_open`). **GIS-sourced jurisdictions frequently do *not* expose final-inspection status** — which means the Market B wedge "breaks" exactly in the cheap-to-cover T2 geographies. Document per-jurisdiction attestation-derivability as scrapers are added (a column in the future fragmentation audit). This is a *finding*, not a workstream.
-
-### 3.2 Historical depth — record what you can, don't backfill
-
-- Default lookback is 25 years (`searchPermitsInputSchema.lookback_years.default(25)`), 50 for pre-1950 homes (SPEC §). Market A tolerates this.
-- **Backfilling decades of history is a Market-B investment — do not do it now.** Record the *maximum achievable lookback per jurisdiction* as scrapers are built (cheap metadata), so the gap is known if/when D34 ratifies. No backfill spend pre-ratification.
-
-### 3.3 Bulk processing — sketch only, build nothing
-
-Market B's first use case (retrospective book analysis, 10K–500K properties) needs parallel dispatch + bulk output (Parquet/CSV). The architecture *can* support this without rebuild (Inngest fan-out, the per-property cache amortizes dramatically at bulk scale). **But:** building bulk infra now is over-investing in an unratified market. The no-regret move is purely architectural hygiene that Market A wants regardless:
-
-- Keep the analysis **idempotent and property-keyed** (re-running a property is safe) — true today by design.
-- Keep output as **structured JSON in `reports_v2.report_json`** (audience-agnostic, per PR9 rule) — true today.
-
-That's it. A bulk dispatcher, rate-limit ceiling, and Parquet exporter are **D34-gated**, est. 4–8 eng-weeks *when/if* greenlit.
-
-### 3.4 Point-in-time snapshots — the one cheap decision worth making now
-
-Market B retrospective analysis needs *point-in-time* permit state ("as of bind date"), which Market A never needs. The cheap, no-regret hedge: **never hard-delete `permits_v2` rows; treat scrapes as append/upsert with a `scraped_at` timestamp** (the column exists). Don't build versioning machinery — just adopt a **"permits are append-only, never destructively overwritten"** discipline now. Full point-in-time reconstruction is a D34-gated build; the *option* to do it later costs one operational rule today.
+Live engine isn't instrumented for the agent budget. Scrape is the latency risk (Accela throttles); **ingested jurisdictions remove that risk entirely** (local-DB hit = milliseconds), which is a strong argument for the ingestion-first path. Targets (SPEC/CLAUDE): LLM ≤ **$2/report**; REAPI ~$0.10–0.50; cache/ingest hit-rate is the margin lever.
 
 ---
 
-## 4. Shared infrastructure (both markets benefit)
+## 3. Market B preparation — gated optionality only (D34)
 
-These are unambiguously worth building for Market A and happen to serve Market B — the genuine overlap.
+Restricted to moves that cost ~zero, help Market A anyway, and avoid foreclosing Market B. No Market-B-specific spend until D34 ratifies and counsel clears licensing.
+
+- **Per-permit attestation:** schema already locked (`schemas.ts`, `PR9_SCOPE.md`) and consumed by Market A analysis — implementing PR9 *is* the attestation work. **Coverage caveat:** derivable only where the source exposes status (+ ideally `finaled_date`). Bulk GIS feeds expose status (good); portal scrapes can fetch detail (good); CSV drops vary. Record attestation-derivability per jurisdiction as a column in the future fragmentation audit. **Finding, not a workstream.**
+- **Ingestion-first *is* Market-B-aligned.** A jurisdiction you've bulk-ingested into the local DB is already most of the way to the bulk/retrospective capability Market B needs — the corpus exists. This is the genuine overlap: building ingestion for Market A's Atlanta/Fulton *also* builds the substrate a carrier book-analysis would run against. No extra spend; just don't throw the ingested data away.
+- **Historical depth:** record max achievable lookback per feed (cheap metadata). No backfill spend pre-ratification.
+- **Bulk processing / point-in-time:** the one cheap rule worth adopting now — **`permits_v2` is append/upsert, never hard-deleted** (`scraped_at` exists). Preserves point-in-time optionality for one operational discipline. Bulk dispatcher + Parquet export = D34-gated (~4–8 wk when greenlit).
+
+---
+
+## 4. Shared infrastructure (both markets)
 
 | Item | State | Recommendation |
 |---|---|---|
-| **Structured output schema** (`system_attestation_profile`) | Schema exists; never populated | Load-bearing for both. Implement via PR9 for Market A. Keep audience-agnostic (PR9 §"Multi-audience reuse"). |
-| **Property cache** (`properties`/`permits_v2`) | Tables on prod; logic stubbed | Implement read/write in `search_permits` (§2.0). TTL logic serves both (per-report cost / future per-quote latency). |
-| **Contractor normalization** | Not extracted | Pure shared value — extract (§2.2) then normalize (§2.3). |
-| **Cost/latency observability** | None (loop doesn't run) | Emit `duration_ms`, LLM cost, `cache_hit/miss` per `report_events`. Precondition for tuning either market. ~1 eng-week. |
+| Structured output (`system_attestation_profile`) | Schema exists; unpopulated | Implement via PR9; keep audience-agnostic (PR9 §"Multi-audience reuse"). |
+| Property cache + ingestion | Tables on prod; logic stubbed | Implement cache path; build the bulk-ingest pipeline (§2.2). Serves both markets. |
+| Contractor normalization | Not extracted | Extract → normalize (§2.4). Shared value. |
+| Cost/latency observability | None | Emit `duration_ms`, LLM cost, cache/ingest hit-rate per `report_events`. ~1 wk. |
 
 ---
 
 ## 5. Geographic sequencing recommendation
 
-Ordered next-10 list. Rationale weights **Market A near-term value** (the default winner per the prompt) and notes Market B relevance. Effort uses the §2.1 tiers. **All out-of-GA estimates are provisional** — `JURISDICTION_FRAGMENTATION_AUDIT.md` does not exist yet (see §7), so vendor/portal type per metro is unverified.
+Ordered, grounded in the verified GA acquisition map; Market A wins near-term conflicts (the prompt's default).
 
-| # | Jurisdiction | Tier (est.) | Effort | Market A rationale | Market B relevance |
-|---|---|---|---|---|---|
-| 1 | **DeKalb County, GA** | T1 (verify) | 0.5–1.5 wk | Core Atlanta-metro; already enum'd; completes the metro | Low |
-| 2 | **Fulton (unincorporated), GA** | T1 (verify) | 0.5–1.5 wk | Atlanta-metro; high transaction volume | Low |
-| 3 | **Cobb County, GA** | T1/T2 | 1–2 wk | Atlanta-metro completion | Low |
-| 4 | **Charlotte / Mecklenburg, NC** | T2/T3 | 2–4 wk | First out-of-state Market A metro; high investor activity | Coastal-Carolina adjacency (partial B) |
-| 5 | **Nashville / Davidson, TN** | T2/T3 | 2–4 wk | Hot investor market; pure Market A | Low |
-| 6 | **Tampa, FL (Hillsborough)** | T3 | 3–6 wk | Market A volume **and** shared with B | **High** (FL specialty) |
-| 7 | **Orlando, FL (Orange)** | T3 | 3–6 wk | Market A volume; shared | **High** |
-| 8 | **Jacksonville, FL (Duval)** | T2/T3 | 2–5 wk | Market A; consolidated city-county (less fragmented than S. FL) | **High** |
-| 9 | **Raleigh / Wake, NC** | T2/T3 | 2–4 wk | Market A growth metro | Coastal-Carolina adjacency |
-| 10 | **Greenville, SC** | T2/T3 | 2–5 wk | Southeast breadth | Coastal-Carolina adjacency |
+| # | Jurisdiction | Model | Effort | Rationale |
+|---|---|---|---|---|
+| 1 | **City of Atlanta** | Bulk GIS ingest (migrate off scraper) | ~2–3 wk (incl. pipeline) | Highest volume; replaces fragile scraper; turn-key feed |
+| 2 | **Fulton County** | Bulk GIS ingest | ~0.5–1 wk on the pipeline | Major metro county; turn-key; Parcel PIN included |
+| 3 | **Gwinnett County** | Scheduled CSV drop (off the portal) | ~1 wk + export arrangement | Already a market; move off live scraping to a CSV feed |
+| 4 | **DeKalb County** | Scheduled CSV drop | ~1 wk + arrangement | Completes core metro; portal-locked permits |
+| 5 | **Cobb County** | TBD (inventory first) | TBD | Metro completion; verify GIS vs portal |
+| 6–10 | **Charlotte, Nashville, Tampa, Orlando, Jacksonville** | Inventory each first | High (T3-ish) | Out-of-state Market A; Tampa/Orlando/Jax shared with Market B (FL specialty) but most fragmented/expensive |
 
-**The A/B conflict, named and defaulted:** California wildfire zones are a **Market B priority with little near-term Market A pull** → **queued for post-MVP, post-D34. Market A wins the near-term sequence** (the prompt's suggested default, adopted here). Florida is the genuine overlap and is sequenced as soon as out-of-state expansion begins — but note Florida is the **most fragmented and most expensive** (T3-heavy) tier, so it is *not* first despite shared value; GA T1 completion and 1–2 cheaper out-of-state proofs (Charlotte/Nashville) come first.
-
-**Capacity reality check:** items 1–3 (≈2–5 eng-weeks total) are plausible inside the next quarter *after* the §2.0 loop gate. Items 4–10 (≈15–35 eng-weeks) are **not** a 6-month plan for a small team — see §8 resource gap. Do not commit to a 10-jurisdiction timeline; commit to GA-metro completion and re-evaluate against measured demand.
+**A/B conflict, defaulted:** California (Market B only) → **queued post-MVP, post-D34.** Florida is shared but T3-heavy → after GA completion + 1–2 cheaper proofs. **Capacity reality:** items 1–4 (~5–7 wk) are a plausible quarter. Items 6–10 (~15–35 wk) are **not** a 6-month plan at current capacity (§8).
 
 ---
 
 ## 6. Open questions and unknowns
 
-Genuinely undecided; do not pretend otherwise.
-
-1. **Which signals matter for Market B?** Unknown until an actuarial validation study runs against retrospective claim data. Until then: collect broadly, structure for post-hoc analysis (already the design). **Do not optimize collection toward unvalidated signals.**
-2. **Attestation derivability per jurisdiction.** Open for every jurisdiction beyond Accela. Must be measured as scrapers are added (§3.1).
-3. **Cache hit-rate reality.** No data. The entire unit-economics thesis rests on a hit rate nobody has measured. Resolve via instrumentation (§2.4) the moment the loop runs.
-4. **Vendor/portal type per target metro.** Unknown without the fragmentation audit. All §5 out-of-GA tiers are provisional.
-5. **Demand itself.** Whether Market A users pay at volume is unvalidated (see the broader GTM discussion). Cheapest resolution: a willingness-to-pay test on the legacy path *now*, in parallel.
+1. **Which signals matter for Market B?** Unknown until an actuarial validation study. Collect broadly; don't optimize toward unvalidated signals.
+2. **Endpoint/field verification.** The Atlanta/Fulton feeds, their exact fields, and per-address queryability are operator-asserted, unverified from this environment. Confirm at build (run the GIS probe where egress is open, or a manual check).
+3. **Do Gwinnett/DeKalb planning depts grant recurring CSV exports?** The CSV-drop model depends on it. Untested.
+4. **Cache/ingest hit-rate reality.** Unmeasured; the unit-economics thesis rests on it.
+5. **Demand.** Unvalidated. Cheapest test: willingness-to-pay on the live legacy path now.
 
 ---
 
 ## 7. Phantom-decision reconciliation (must-fix hygiene)
 
-This is a documentation-integrity blocker, surfaced per the task's escalation clause.
+The task prompt, **`PR9_SCOPE.md` (line 11)**, and **`schemas.ts`** all cite **D29 (carrier thesis), D30 (agent channel), D37 (hard-market)** — **none exist in `DECISIONS.md`** (which has D1–D27, D32–D35). The only carrier-thesis decision is **D34 (OPEN, gated)**. Code and scope docs are treating an ungated pivot as settled.
 
-**The problem:** Three artifacts reference strategic decisions that **do not exist** in `DECISIONS.md`:
-
-- The **task prompt** cites D29 (carrier thesis), D30 (agent channel), D37 (hard-market strategy).
-- **`docs/PR9_SCOPE.md`** (line 11) cites D29 and D30 as "the strategic context."
-- **`src/lib/agent/schemas.ts`** asserts the attestation fields are *"locked by D29/D30 strategic decisions."*
-
-`DECISIONS.md` contains D1–D27 and D32–D35. **D28–D31, D36, and D37 are absent.** The only decision that addresses the carrier thesis is **D34 — OPEN, unratified, gated on Cameron + counsel** (data-licensing/redistribution legal blockers).
-
-**Why it matters:** code and scope docs are treating an ungated, legally-unscoped pivot as settled law. That's how a pivot accretes without a decision — the exact failure mode `DECISIONS.md` exists to prevent (cf. D33's "document the deviation, don't let it become precedent").
-
-**Recommended fix (a short `docs:` PR, separate from this one):** either
-(a) **author D29/D30/D37** in `DECISIONS.md` if those decisions were actually made (and reconcile them with D34's open legal questions), **or**
-(b) **rebase the references** in `PR9_SCOPE.md` and `schemas.ts` onto **D34**, and mark the attestation fields as "retained as cheap optionality per D34 (OPEN)" rather than "locked by D29/D30."
-
-Until reconciled, **the attestation schema should be preserved** (it's free and Market-A-useful) but **not described as backing a ratified carrier product.**
+**Fix (separate `docs:` PR):** either author D29/D30/D37 (reconciled with D34's open legal questions), **or** rebase the references onto D34 and re-label the attestation fields "retained as cheap optionality per D34 (OPEN)." Until then, preserve the attestation schema (free, Market-A-useful) but don't describe it as backing a ratified carrier product.
 
 ---
 
 ## 8. Blockers and resource gaps
 
-| Severity | Item | Detail | Cost to resolve |
+| Severity | Item | Detail | Cost |
 |---|---|---|---|
-| 🔴 Blocker | **No analytical engine** | The agent loop and all tools are stubs; nothing produces a report. Data-collection optimization is premature until §2.0 lands. | ~7–12 eng-weeks to first report |
-| 🔴 Blocker | **No cache instrumentation** | The unit-economics thesis (hit-rate subsidizes misses) is untested. Cannot tune TTL or pre-warming. | ~0.5 eng-week (after `search_permits` is real) |
-| 🟡 Structural | **Scraper field gap** | Scraper extracts fewer fields than schema/analysis need; contractor data absent, not dirty. Affects both markets. | ~3–4 eng-weeks (contractor + finaled/expiration extraction) |
-| 🟡 Structural | **`jurisdictionSchema` overstates coverage** | dekalb/fulton/cobb are enum'd with no scraper. Invites references to non-existent coverage. | Trivial (don't enum until built) |
-| 🟡 Process | **Phantom decisions (§7)** | D29/D30/D37 referenced in prompt, PR9_SCOPE, and code; absent from DECISIONS.md. | ~0.5 eng-week `docs:` PR |
-| 🟠 Missing inputs | **Two referenced docs don't exist** | `JURISDICTION_FRAGMENTATION_AUDIT.md` and `docs/COMPETITIVE/BUILDFAX_SAMPLE.md` are absent → §5 out-of-GA tiers and contractor-hygiene benchmarking are unverified. | Fragmentation audit ~1–2 eng-weeks; BuildFax sample analysis ~0.5 wk |
-| 🔴 Resource | **Engineering capacity vs. ambition** | The repo pattern suggests a very small team (founder + AI coding agents). A 10-jurisdiction, 0–12-month expansion (~15–35 eng-weeks out-of-GA, *on top of* ~7–12 to first report) **is not credible at that capacity.** Either narrow scope to GA-metro completion + 1–2 proof metros, or name the hiring/capital needed. **This is a real gap, not hand-waved.** |
+| 🟢 Resolved | ~~No engine~~ | **Correction:** legacy engine is live and ships paid reports. | — |
+| 🟡 Gap | **Structured engine stubbed** | The attestation-bearing output (Market B premise + richer Market A) lives only in the stubbed Inngest path. | PR6→PR10, ~7–12 eng-wk |
+| 🟡 Structural | **Scraper/feed field gap** | Contractor data absent; bulk feeds lack contractor + finaled-date; attestation partial without detail enrichment. | ~3–4 eng-wk |
+| 🟡 Structural | **`jurisdictionSchema` overstates coverage** | dekalb/fulton/cobb enum'd with no source behind them. | Trivial — don't enum until built |
+| 🔴 Blocker | **No cache/ingest instrumentation** | Unit-economics thesis untested; can't tune TTL/refresh. | ~0.5 wk |
+| 🟡 Process | **Phantom decisions (§7)** | D29/D30/D37 cited everywhere, absent from DECISIONS.md. | ~0.5 wk docs PR |
+| 🟠 Missing inputs | **Two referenced docs absent** | `JURISDICTION_FRAGMENTATION_AUDIT.md`, `COMPETITIVE/BUILDFAX_SAMPLE.md`. | ~1.5–2.5 wk |
+| 🔴 Resource | **Capacity vs. ambition** | Small team (founder + AI agents). A 10-jurisdiction 0–12-mo expansion (~15–35 wk out-of-GA) is not credible. Narrow to GA (Atlanta/Fulton ingest + Gwinnett/DeKalb CSV) and measure, or name hiring/capital. **Real gap.** |
 
 ### Bottom line
 
-Sequence is: **(1) make the loop produce one report against Atlanta → (2) instrument the cache → (3) close the scraper field gap (contractor + attestation inputs) → (4) complete GA-metro (DeKalb/Fulton/Cobb, mostly T1) → (5) measure demand and hit-rate before any out-of-state expansion.** Market B stays cheap optionality (preserve attestation schema, append-only permits) and ships *nothing* market-specific until D34 is ratified and counsel clears data licensing. Fix the phantom-decision references (§7) in a quick separate `docs:` PR so code stops citing decisions that don't exist.
+Sequence: **(1) build the bulk-ingest pipeline; migrate Atlanta + add Fulton (turn-key GIS) → (2) instrument cache/ingest hit-rate → (3) arrange Gwinnett/DeKalb CSV drops → (4) close the contractor/attestation field gap (portal detail enrichment) → (5) measure demand before any out-of-state expansion.** The live legacy engine serves Market A throughout; the new Inngest path adds the structured/attestation output (Market B optionality + richer Market A). Bulk ingestion doubles as the Market-B corpus substrate at no extra cost — but ships nothing Market-B-specific until D34 ratifies and counsel clears licensing. Fix the phantom-decision references (§7) in a quick separate PR. **Confirm the Atlanta/Fulton endpoints before building** — they're operator-verified but unconfirmed from here.
