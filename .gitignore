@@ -48,5 +48,6 @@ scripts/scraper-debug.*
 # jurisdiction bot outputs
 scripts/screenshots/
 scripts/discovered-jurisdictions.json
+scripts/discovered-gis-endpoints.json
 scripts/verified-configs.json
 scripts/generated-jurisdiction-configs.ts
